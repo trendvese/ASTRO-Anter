@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
+import { ensureDbSchema } from "@/db/bootstrap";
 import { birthProfiles, journalEntries, savedReports } from "@/db/schema";
 import type { ProfileInput, Workspace } from "@/lib/types";
 import { birthToUTC } from "@/lib/astrology";
@@ -27,6 +28,7 @@ type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 export async function loadWorkspace():Promise<Workspace> {
   const id=await workspaceId();
   if (!id) return { profiles:[],entries:[],reports:[] };
+  await ensureDbSchema();
   const [profiles,entries,reports]=await Promise.all([
     db.select().from(birthProfiles).where(eq(birthProfiles.workspaceId,id)).orderBy(birthProfiles.createdAt),
     db.select().from(journalEntries).where(eq(journalEntries.workspaceId,id)).orderBy(desc(journalEntries.createdAt)),
@@ -34,7 +36,7 @@ export async function loadWorkspace():Promise<Workspace> {
   ]);
   return {
     profiles:profiles.map(({id,name,birthDate,birthTime,birthPlace,latitude,longitude,timezone})=>({id,name,birthDate,birthTime,birthPlace,latitude,longitude,timezone})),
-    entries:entries.map(({id,profileId,title,content,mood,createdAt})=>({id,profileId,title,content,mood,createdAt:createdAt.toISOString()})),
+    entries:entries.map(({id,profileId,title,content,mood,createdAt})=>({id,profileId, title,content,mood,createdAt:createdAt.toISOString()})),
     reports:reports.map(({id,profileId,reportKey,title,content,createdAt})=>({id,profileId,reportKey,title,content,createdAt:createdAt.toISOString()})),
   };
 }
@@ -55,6 +57,7 @@ export async function saveProfile(input:ProfileInput): Promise<ActionResult<{wor
       return { ok:false, error: e instanceof Error ? e.message : "Could not convert the birth time. Please verify the time and timezone." };
     }
     if (birth.getTime()>Date.now()) return { ok:false, error:"The birth date cannot be in the future." };
+    await ensureDbSchema();
     const wid=(await workspaceId(true))!;
     const values={ name,birthPlace,timezone,birthDate:input.birthDate,birthTime:input.birthTime,latitude:input.latitude,longitude:input.longitude };
     let profileId:string;
@@ -65,18 +68,20 @@ export async function saveProfile(input:ProfileInput): Promise<ActionResult<{wor
     } else {
       const count=await db.select({id:birthProfiles.id}).from(birthProfiles).where(eq(birthProfiles.workspaceId,wid));
       if (count.length>=30) return { ok:false, error:"This personal workspace supports up to 30 birth profiles." };
-      const result=await db.insert(birthProfiles).values({...values,workspaceId:wid}).returning({id:birthProfiles.id});
+      const newId=crypto.randomUUID();
+      const result=await db.insert(birthProfiles).values({id:newId,...values,workspaceId:wid}).returning({id:birthProfiles.id});
       profileId=result[0].id;
     }
     return { ok:true, data:{ workspace:await loadWorkspace(),profileId } };
   } catch (e) {
     console.error("saveProfile error:", e);
-    return { ok:false, error:"Your profile could not be saved. Please check your details and try again." };
+    return { ok:false, error:"Your profile could not be saved. Please check your database setup and try again." };
   }
 }
 
 export async function removeProfile(id:string): Promise<ActionResult<Workspace>> {
   try {
+    await ensureDbSchema();
     const wid=await workspaceId();
     if (!wid||!UUID.test(id)) return { ok:false, error:"Profile not found." };
     await db.delete(birthProfiles).where(and(eq(birthProfiles.id,id),eq(birthProfiles.workspaceId,wid)));
@@ -89,6 +94,7 @@ export async function removeProfile(id:string): Promise<ActionResult<Workspace>>
 
 export async function saveEntry(input:{id?:string;profileId?:string;title:string;content:string;mood:string}): Promise<ActionResult<Workspace>> {
   try {
+    await ensureDbSchema();
     const wid=(await workspaceId(true))!;
     const title=clean(input.title,160),content=clean(input.content,16000),mood=clean(input.mood,30);
     if (!title || !content) return { ok:false, error:"Add a title and a few words to your reflection." };
@@ -103,7 +109,7 @@ export async function saveEntry(input:{id?:string;profileId?:string;title:string
       if (!UUID.test(input.id)) return { ok:false, error:"Invalid entry." };
       await db.update(journalEntries).set({title,content,mood}).where(and(eq(journalEntries.id,input.id),eq(journalEntries.workspaceId,wid)));
     } else {
-      await db.insert(journalEntries).values({workspaceId:wid,profileId,title,content,mood});
+      await db.insert(journalEntries).values({id:crypto.randomUUID(),workspaceId:wid,profileId,title,content,mood});
     }
     return { ok:true, data:await loadWorkspace() };
   } catch (e) {
@@ -114,6 +120,7 @@ export async function saveEntry(input:{id?:string;profileId?:string;title:string
 
 export async function removeEntry(id:string): Promise<ActionResult<Workspace>> {
   try {
+    await ensureDbSchema();
     const wid=await workspaceId();
     if (!wid||!UUID.test(id)) return { ok:false, error:"Entry not found." };
     await db.delete(journalEntries).where(and(eq(journalEntries.id,id),eq(journalEntries.workspaceId,wid)));
@@ -126,13 +133,14 @@ export async function removeEntry(id:string): Promise<ActionResult<Workspace>> {
 
 export async function bookmarkReport(input:{profileId:string;reportKey:string;title:string;content:string}): Promise<ActionResult<Workspace>> {
   try {
+    await ensureDbSchema();
     const wid=(await workspaceId(true))!;
     if (!UUID.test(input.profileId)) return { ok:false, error:"Create your own birth profile before saving a report." };
     const found=await db.select({id:birthProfiles.id}).from(birthProfiles).where(and(eq(birthProfiles.id,input.profileId),eq(birthProfiles.workspaceId,wid)));
     if (!found.length) return { ok:false, error:"Profile not found." };
     const values={workspaceId:wid,profileId:input.profileId,reportKey:clean(input.reportKey,80),title:clean(input.title,160),content:clean(input.content,50000)};
     if (!values.reportKey||!values.title||!values.content) return { ok:false, error:"Invalid report." };
-    await db.insert(savedReports).values(values).onConflictDoUpdate({target:[savedReports.workspaceId,savedReports.profileId,savedReports.reportKey],set:{title:values.title,content:values.content,createdAt:new Date()}});
+    await db.insert(savedReports).values({id:crypto.randomUUID(),...values}).onConflictDoUpdate({target:[savedReports.workspaceId,savedReports.profileId,savedReports.reportKey],set:{title:values.title,content:values.content,createdAt:new Date()}});
     return { ok:true, data:await loadWorkspace() };
   } catch (e) {
     console.error("bookmarkReport error:", e);
@@ -142,6 +150,7 @@ export async function bookmarkReport(input:{profileId:string;reportKey:string;ti
 
 export async function removeReport(id:string): Promise<ActionResult<Workspace>> {
   try {
+    await ensureDbSchema();
     const wid=await workspaceId();
     if (!wid||!UUID.test(id)) return { ok:false, error:"Report not found." };
     await db.delete(savedReports).where(and(eq(savedReports.id,id),eq(savedReports.workspaceId,wid)));

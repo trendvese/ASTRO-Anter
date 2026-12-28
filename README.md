@@ -45,10 +45,10 @@ Deleting a birth profile cascades its saved reports; journal entries are retaine
 
 ## Development and verification
 
-The PostgreSQL connection uses `DATABASE_URL` through `src/db/index.ts`; all database interactions use Drizzle.
+The PostgreSQL connection uses `DATABASE_URL` through `src/db/index.ts`; all database interactions use Drizzle. `drizzle.config.ts` also reads `DATABASE_URL`, so `npx drizzle-kit push` always targets whatever database URL you export locally. On a brand-new deployment, the app also creates its three core tables automatically on first request if they do not exist.
 
 - Install dependencies using the project environment.
-- Apply tables with `npx drizzle-kit push` once PostgreSQL is available.
+- Optionally apply tables explicitly with `npx drizzle-kit push` once PostgreSQL is available.
 - Develop with `npm run dev`.
 - Calculation checks: `npx tsx scripts/test-calculations.ts`.
 - Browser checks: install Chromium with `npx playwright install --with-deps chromium`, start the preview, then run `node scripts/smoke-test.mjs`. Set `TEST_BASE_URL` to override localhost:3000.
