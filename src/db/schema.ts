@@ -10,6 +10,8 @@ export const birthProfiles = pgTable("birth_profiles", {
   latitude: doublePrecision("latitude").notNull(),
   longitude: doublePrecision("longitude").notNull(),
   timezone: text("timezone").notNull(),
+  timeAccuracy: text("time_accuracy").notNull().default("exact"),
+  timeError: doublePrecision("time_error").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("profiles_workspace_idx").on(t.workspaceId)]);
 

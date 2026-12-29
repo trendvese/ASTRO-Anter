@@ -7,6 +7,8 @@ export type Profile = {
   latitude: number;
   longitude: number;
   timezone: string;
+  timeAccuracy: "exact" | "approximate" | "unknown";
+  timeError: number;
 };
 export type ProfileInput = Omit<Profile, "id"> & { id?: string };
 export type JournalEntry = {
@@ -30,10 +32,10 @@ export type View = "overview" | "chart" | "predictions" | "dashas" | "life-journ
 export const DEMO_PROFILE: Profile = {
   id: "demo", name: "Aarav Sharma", birthDate: "1995-09-18", birthTime: "08:35",
   birthPlace: "New Delhi, India", latitude: 28.6139, longitude: 77.209,
-  timezone: "Asia/Kolkata",
+  timezone: "Asia/Kolkata", timeAccuracy: "exact", timeError: 0
 };
 export const PARTNER_DEMO: Profile = {
   id: "partner-demo", name: "Meera Kapoor", birthDate: "1997-02-12", birthTime: "14:20",
   birthPlace: "Mumbai, India", latitude: 19.076, longitude: 72.8777,
-  timezone: "Asia/Kolkata",
+  timezone: "Asia/Kolkata", timeAccuracy: "exact", timeError: 0
 };

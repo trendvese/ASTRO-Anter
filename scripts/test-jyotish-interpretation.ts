@@ -54,6 +54,9 @@ function mockChart(ascSign: number, placements: Partial<Record<string, { sign: n
     sun: planets[0],
     moon: planets[1],
     moonPhase: "waxing",
+    timeAccuracy: "exact",
+    isLagnaUncertain: false,
+    uncertainPlanets: [],
   };
 }
 
@@ -134,7 +137,7 @@ test("Planetary war detection — two war-eligible planets within 1°", () => {
     makePlanet("Sun", 4, asc), makePlanet("Moon", 3, asc), makePlanet("Mercury", 2, asc),
     makePlanet("Jupiter", 8, asc), makePlanet("Saturn", 9, asc), makePlanet("Rahu", 10, asc), makePlanet("Ketu", 4, asc),
   ];
-  const chart: Chart = { utc:new Date().toISOString(), ayanamsa:23.8, ascendant:{ longitude:5, sign:0, degree:"5° 00′", fullDegree:5 }, planets:[others[0],others[1],mars,others[2],others[3],venus,others[4],others[5],others[6]], sun:others[0], moon:others[1], moonPhase:"waxing" };
+  const chart: Chart = { utc:new Date().toISOString(), ayanamsa:23.8, ascendant:{ longitude:5, sign:0, degree:"5° 00′", fullDegree:5 }, planets:[others[0],others[1],mars,others[2],others[3],venus,others[4],others[5],others[6]], sun:others[0], moon:others[1], moonPhase:"waxing", timeAccuracy: "exact", isLagnaUncertain: false, uncertainPlanets: [] };
   const wars = detectPlanetaryWar(chart);
   assert.ok(wars.some(w => w.planets.includes("Mars") && w.planets.includes("Venus")));
 });
@@ -167,7 +170,7 @@ test("Planet assessment — shadbala unavailable, heuristic present", () => {
   for (const a of assessments) {
     assert.equal(a.shadbala.available, false);
     assert.ok(a.shadbala.reason.length > 20);
-    assert.ok(a.heuristicStrength.score >= 0 && a.heuristicStrength.score <= 10);
+    assert.ok(typeof a.heuristicStrength.strong === "boolean");
     assert.ok(["strong","moderate","weak"].includes(a.directionalStrength));
   }
 });

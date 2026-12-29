@@ -280,43 +280,12 @@ export function detectYogas(chart: Chart): Yoga[] {
 
 // ─── SIMPLIFIED ASHTAKAVARGA ────────────────────────────────────────────────
 
-/**
- * SIMPLIFIED house-strength heuristic (NOT classical Ashtakavarga).
- *
- * Classical Sarvashtakavarga uses separate benefic-point tables for each of 7 planets
- * (49 different position-dependent rules per planet). That requires ~343 lookup entries.
- * This function uses a uniform trikona+upachaya approximation from 8 reference points.
- * It correlates with Ashtakavarga direction but should NOT be presented as a standard
- * Ashtakavarga score. The scores are labelled "house strength heuristic" in the UI.
- */
-export function simplifiedAshtakavarga(chart: Chart): Record<number, { score: number; rating: string }> {
-  const result: Record<number, { score: number; rating: string }> = {};
-  const asc = chart.ascendant.sign;
-  const reference = [...chart.planets.filter(p => !["Rahu","Ketu"].includes(p.name)).map(p => p.sign), asc];
 
-  // Benefic houses from each reference point (traditional trikona + upachaya approximation)
-  const beneficOffsets = [1, 2, 3, 5, 6, 9, 10, 11]; // traditional contributing houses
-
-  for (let h = 1; h <= 12; h++) {
-    const hSign = (asc + h - 1) % 12;
-    let score = 0;
-    for (const refSign of reference) {
-      const diff = ((hSign - refSign + 12) % 12) + 1;
-      if (beneficOffsets.includes(diff)) score++;
-    }
-    result[h] = {
-      score,
-      rating: score >= 6 ? "Strong" : score >= 4 ? "Moderate" : score >= 2 ? "Weak" : "Very weak",
-    };
-  }
-  return result;
-}
 
 // ─── PLANETARY STRENGTH SCORING ───────────────────────────────────────────
 
 export type StrengthScore = {
   planet: string;
-  score: number; // 0–10
   factors: string[];
   strong: boolean;
 };
@@ -324,41 +293,43 @@ export type StrengthScore = {
 export function planetaryStrength(chart: Chart): StrengthScore[] {
   const aspects = calculateAspects(chart);
   return chart.planets.map(p => {
-    let score = 5; // baseline
+    let strongFactors = 0;
+    let weakFactors = 0;
     const factors: string[] = [];
 
     // Dignity
-    if (p.dignity === "Exalted") { score += 3; factors.push("Exalted (+3)"); }
-    else if (p.dignity === "Moolatrikona") { score += 2.5; factors.push("Moolatrikona (+2.5)"); }
-    else if (p.dignity === "Own sign") { score += 2; factors.push("Own sign (+2)"); }
-    else if (p.dignity === "Debilitated") { score -= 3; factors.push("Debilitated (−3)"); }
-    else if (p.dignity === "Lunar node") { factors.push("Lunar node (shadow planet — no sign-based dignity)"); }
-    else { factors.push("Neutral dignity (±0)"); }
+    if (p.dignity === "Exalted") { strongFactors += 3; factors.push("Exalted"); }
+    else if (p.dignity === "Moolatrikona") { strongFactors += 2; factors.push("Moolatrikona"); }
+    else if (p.dignity === "Own sign") { strongFactors += 1; factors.push("Own sign"); }
+    else if (p.dignity === "Debilitated") { weakFactors += 3; factors.push("Debilitated"); }
+    else if (p.dignity === "Lunar node") { factors.push("Lunar node (shadow planet)"); }
+    else { factors.push("Neutral dignity"); }
 
-    // Retrograde (strengthens in Parashari)
-    if (p.retrograde && !["Rahu","Ketu"].includes(p.name)) { score += 1; factors.push("Retrograde (+1 — internalized strength)"); }
+    // Retrograde
+    if (p.retrograde && !["Rahu","Ketu"].includes(p.name)) { strongFactors += 1; factors.push("Retrograde (internalized strength)"); }
 
     // Combustion
-    if (p.combust) { score -= 2; factors.push("Combust (−2 — close to Sun)"); }
+    if (p.combust) { weakFactors += 2; factors.push("Combust (close to Sun)"); }
 
     // House position
-    if ([1,4,7,10].includes(p.house)) { score += 1; factors.push(`Kendra (house ${p.house}) (+1)`); }
-    else if ([5,9].includes(p.house)) { score += 1; factors.push(`Trikona (house ${p.house}) (+1)`); }
-    else if ([6,8,12].includes(p.house)) { score -= 1; factors.push(`Dusthana (house ${p.house}) (−1)`); }
+    if (!chart.isLagnaUncertain) {
+      if ([1,4,7,10].includes(p.house)) { strongFactors += 1; factors.push(`Kendra (house ${p.house})`); }
+      else if ([5,9].includes(p.house)) { strongFactors += 1; factors.push(`Trikona (house ${p.house})`); }
+      else if ([6,8,12].includes(p.house)) { weakFactors += 1; factors.push(`Dusthana (house ${p.house})`); }
+    }
 
-    // Benefic aspects — Moon is natural benefic only when waxing
+    // Benefic aspects
     const moonIsBenefic = chart.moonPhase === "waxing";
     const naturalBenefics = moonIsBenefic ? ["Jupiter","Venus","Moon","Mercury"] : ["Jupiter","Venus","Mercury"];
     const beneficAspecting = aspects.filter(a => a.to === p.name && naturalBenefics.includes(a.from));
-    if (beneficAspecting.length) { score += 1; factors.push(`Benefic aspect from ${beneficAspecting.map(a=>a.from).join(", ")} (+1)`); }
+    if (beneficAspecting.length) { strongFactors += 1; factors.push(`Benefic aspect from ${beneficAspecting.map(a=>a.from).join(", ")}`); }
 
-    // Malefic conjunctions — waning Moon included as mild malefic
+    // Malefic conjunctions
     const naturalMalefics = moonIsBenefic ? ["Saturn","Mars","Rahu"] : ["Saturn","Mars","Rahu","Moon"];
     const maleficConj = aspects.filter(a => a.to === p.name && a.type === "conjunction" && naturalMalefics.includes(a.from));
-    if (maleficConj.length) { score -= 1; factors.push(`Malefic conjunction with ${maleficConj.map(a=>a.from).join(", ")} (−1)`); }
+    if (maleficConj.length) { weakFactors += 1; factors.push(`Malefic conjunction with ${maleficConj.map(a=>a.from).join(", ")}`); }
 
-    score = Math.max(0, Math.min(10, score));
-    return { planet: p.name, score, factors, strong: score >= 6 };
+    return { planet: p.name, factors, strong: strongFactors > weakFactors };
   });
 }
 
@@ -462,9 +433,9 @@ export function analyseHouses(chart: Chart): HouseAnalysis[] {
     if (maleficsAspecting.length) keyFactors.push(`Malefic aspects from ${maleficsAspecting.map(a=>a.from).join(", ")}`);
 
     let strengthRating: "Strong" | "Moderate" | "Weak" | "Afflicted";
-    if (maleficsOccupying.length >= 2 || (maleficsAspecting.length >= 2 && lordStrength.score < 4)) strengthRating = "Afflicted";
+    if (maleficsOccupying.length >= 2 || (maleficsAspecting.length >= 2 && !lordStrength.strong)) strengthRating = "Afflicted";
     else if (lordStrength.strong && beneficsAspecting.length > 0) strengthRating = "Strong";
-    else if (lordStrength.score >= 4) strengthRating = "Moderate";
+    else if (lordStrength.strong) strengthRating = "Moderate";
     else strengthRating = "Weak";
 
     return { house, sign, lord, lordPosition: { sign: lordPlanet.sign, house: lordPlanet.house, dignity: lordPlanet.dignity }, occupants, strengthRating, keyFactors };

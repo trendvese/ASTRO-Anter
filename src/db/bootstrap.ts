@@ -16,6 +16,8 @@ async function bootstrapSchema() {
       latitude double precision not null,
       longitude double precision not null,
       timezone text not null,
+      time_accuracy text not null default 'exact',
+      time_error double precision not null default 0,
       created_at timestamptz not null default now()
     )
   `);

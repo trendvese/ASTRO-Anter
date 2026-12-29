@@ -212,6 +212,9 @@ export type Chart = {
   sun: Planet;
   moon: Planet;
   moonPhase: "waxing" | "waning"; // needed for Moon's natural benefic/malefic status
+  timeAccuracy: "exact" | "approximate" | "unknown";
+  isLagnaUncertain: boolean;
+  uncertainPlanets: string[]; // Planets whose sign or house changes across the time error range
 };
 
 // ─── DIGNITY TABLES ────────────────────────────────────────────────────────
@@ -234,13 +237,17 @@ const MOOLATRIKONA: Record<string, { sign: number; from: number; to: number }> =
 const COMBUSTION_LIMITS: Record<string, number> = {
   Moon: 12, Mars: 17, Mercury: 14, Jupiter: 11, Venus: 10, Saturn: 15,
 };
-// Note: Mercury has special rules — combust at 14° but only if NOT retrograde (retrograde Mercury
-// is combust at 12°). We use 14° as the outer limit and note retrograde status.
 
-function computeDignity(name: string, sign: number, longitude: number): string {
+export function computeDignity(name: string, sign: number, longitude: number): string {
   if (name === "Rahu" || name === "Ketu") return "Lunar node";
 
   const posInSign = wrap(longitude) % 30;
+
+  if (name === "Mercury" && sign === 5) {
+    if (posInSign < 15) return "Exalted";
+    if (posInSign >= 15 && posInSign < 20) return "Moolatrikona";
+    return "Own sign";
+  }
 
   // Check Moolatrikona first (it takes precedence over own sign when in the specified range)
   const mt = MOOLATRIKONA[name];
@@ -274,7 +281,13 @@ export function calculateChart(profile: Profile, overrideDate?: Date): Chart {
 
     // Combustion: angular separation from Sun (tropical, as it's an apparent phenomenon)
     const sep = Math.abs(((tropical - sunTropical + 540) % 360) - 180);
-    const combustLimit = COMBUSTION_LIMITS[name] ?? Infinity;
+    const isRetrograde = motion < 0;
+    
+    let combustLimit = COMBUSTION_LIMITS[name] ?? Infinity;
+    if (name === "Mercury" && isRetrograde) {
+      combustLimit = 12;
+    }
+    
     const combust = name !== "Sun" && name !== "Rahu" && name !== "Ketu" && sep < combustLimit;
 
     // Nakshatra and Pada
@@ -308,7 +321,50 @@ export function calculateChart(profile: Profile, overrideDate?: Date): Chart {
     sun: planets[0],
     moon: planets[1],
     moonPhase,
+    timeAccuracy: profile.timeAccuracy ?? "exact",
+    isLagnaUncertain: profile.timeAccuracy === "unknown",
+    uncertainPlanets: [],
   };
+}
+
+/**
+ * Calculates a chart with uncertainty bounds if time is approximate.
+ */
+export function calculateChartWithUncertainty(profile: Profile): Chart {
+  const chart = calculateChart(profile);
+  if (profile.timeAccuracy === "exact") return chart;
+  
+  if (profile.timeAccuracy === "unknown") {
+    chart.isLagnaUncertain = true;
+    chart.uncertainPlanets = ["Moon", "Ascendant", "Houses"];
+    return chart;
+  }
+
+  // Approximate time: compute -error and +error charts
+  const utcBase = new Date(chart.utc).getTime();
+  const errorMs = (profile.timeError || 15) * 60000;
+  
+  const minProfile = { ...profile };
+  const maxProfile = { ...profile };
+  const minChart = calculateChart(minProfile, new Date(utcBase - errorMs));
+  const maxChart = calculateChart(maxProfile, new Date(utcBase + errorMs));
+
+  if (minChart.ascendant.sign !== maxChart.ascendant.sign) {
+    chart.isLagnaUncertain = true;
+  }
+
+  const uncertain: string[] = [];
+  for (const p of chart.planets) {
+    const minP = minChart.planets.find(x => x.name === p.name);
+    const maxP = maxChart.planets.find(x => x.name === p.name);
+    if (!minP || !maxP) continue;
+    if (minP.sign !== maxP.sign || minP.house !== maxP.house) {
+      uncertain.push(p.name);
+    }
+  }
+  chart.uncertainPlanets = uncertain;
+  
+  return chart;
 }
 
 // ─── VIMSHOTTARI DASHA ─────────────────────────────────────────────────────
@@ -385,33 +441,82 @@ export function antardashas(major: DashaPeriod): DashaPeriod[] {
 export const YOGAS = ["Vishkambha","Priti","Ayushman","Saubhagya","Shobhana","Atiganda","Sukarma","Dhriti","Shula","Ganda","Vriddhi","Dhruva","Vyaghata","Harshana","Vajra","Siddhi","Vyatipata","Variyana","Parigha","Shiva","Siddha","Sadhya","Shubha","Shukla","Brahma","Indra","Vaidhriti"];
 const TITHIS = ["Pratipada","Dwitiya","Tritiya","Chaturthi","Panchami","Shashthi","Saptami","Ashtami","Navami","Dashami","Ekadashi","Dwadashi","Trayodashi","Chaturdashi","Purnima"];
 
+function findTithiEnd(startMs: number, startTithi: number): string | null {
+  let low = startMs;
+  let high = startMs + 30 * 3600000;
+  let endMs = high;
+  for (let i = 0; i < 15; i++) {
+    const mid = (low + high) / 2;
+    const midDate = new Date(mid);
+    const sun = siderealLongitude("Sun", midDate);
+    const moon = siderealLongitude("Moon", midDate);
+    const angle = wrap(moon - sun);
+    const tithi = Math.floor(angle / 12);
+    if (tithi === startTithi) {
+      low = mid;
+    } else {
+      high = mid;
+      endMs = mid;
+    }
+  }
+  return new Date(endMs).toISOString();
+}
+
+function findNakshatraEnd(startMs: number, startNak: number): string | null {
+  let low = startMs;
+  let high = startMs + 30 * 3600000;
+  let endMs = high;
+  for (let i = 0; i < 15; i++) {
+    const mid = (low + high) / 2;
+    const midDate = new Date(mid);
+    const moon = siderealLongitude("Moon", midDate);
+    const nak = Math.floor(moon / NAKSHATRA_SPAN);
+    if (nak === startNak) {
+      low = mid;
+    } else {
+      high = mid;
+      endMs = mid;
+    }
+  }
+  return new Date(endMs).toISOString();
+}
+
 export function panchang(profile: Profile, day: string) {
-  const date = birthToUTC(day, "12:00", profile.timezone);
   const midnight = birthToUTC(day, "00:00", profile.timezone);
+  const observer = new Observer(profile.latitude, profile.longitude, 0);
+  const rise = SearchRiseSet(Body.Sun, observer, 1, midnight, 1)?.date ?? birthToUTC(day, "06:00", profile.timezone);
+  const set = SearchRiseSet(Body.Sun, observer, -1, rise, 1)?.date ?? birthToUTC(day, "18:00", profile.timezone);
+  
+  const date = rise; // evaluate panchang at local sunrise
+  
   const sun = siderealLongitude("Sun", date);
   const moon = siderealLongitude("Moon", date);
   const angle = wrap(moon - sun);
   const tithiIndex = Math.floor(angle / 12);
   const karanaIndex = Math.floor(angle / 6);
+  const nakshatraIndex = Math.floor(moon / NAKSHATRA_SPAN);
   const repeating = ["Bava","Balava","Kaulava","Taitila","Gara","Vanija","Vishti"];
   const karana = karanaIndex === 0 ? "Kimstughna" : karanaIndex >= 57 ? ["Shakuni","Chatushpada","Naga"][karanaIndex - 57] : repeating[(karanaIndex - 1) % 7];
-  const observer = new Observer(profile.latitude, profile.longitude, 0);
-  const rise = SearchRiseSet(Body.Sun, observer, 1, midnight, 1)?.date ?? null;
-  const set = SearchRiseSet(Body.Sun, observer, -1, rise ?? midnight, 1)?.date ?? null;
+  
   const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
   const segment = [7, 1, 6, 4, 5, 3, 2][weekday];
-  const segmentMs = rise && set ? (set.getTime() - rise.getTime()) / 8 : 0;
-  const rahuStart = rise && set ? new Date(rise.getTime() + segment * segmentMs).toISOString() : null;
-  const rahuEnd = rise && set ? new Date(rise.getTime() + (segment + 1) * segmentMs).toISOString() : null;
+  const segmentMs = (set.getTime() - rise.getTime()) / 8;
+  const rahuStart = new Date(rise.getTime() + segment * segmentMs).toISOString();
+  const rahuEnd = new Date(rise.getTime() + (segment + 1) * segmentMs).toISOString();
+  
   const illumination = Math.round((1 - Math.cos(angle * D2R)) / 2 * 100);
   const phaseName = angle < 12 || angle > 348 ? "New Moon" : angle < 85 ? "Waxing Crescent" : angle < 95 ? "First Quarter" : angle < 168 ? "Waxing Gibbous" : angle < 192 ? "Full Moon" : angle < 265 ? "Waning Gibbous" : angle < 275 ? "Last Quarter" : "Waning Crescent";
+  
+  const tithiEnd = findTithiEnd(rise.getTime(), tithiIndex);
+  const nakshatraEnd = findNakshatraEnd(rise.getTime(), nakshatraIndex);
+
   return {
     day, weekday: ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][weekday],
-    tithi: tithiIndex === 29 ? "Amavasya" : TITHIS[tithiIndex % 15], tithiNumber: tithiIndex + 1,
+    tithi: tithiIndex === 29 ? "Amavasya" : TITHIS[tithiIndex % 15], tithiNumber: tithiIndex + 1, tithiEnd,
     paksha: tithiIndex < 15 ? "Shukla Paksha" : "Krishna Paksha",
-    nakshatra: NAKSHATRAS[Math.floor(moon / NAKSHATRA_SPAN)],
+    nakshatra: NAKSHATRAS[nakshatraIndex], nakshatraEnd,
     yoga: YOGAS[Math.floor(wrap(moon + sun) / NAKSHATRA_SPAN)],
-    karana, sunrise: rise?.toISOString() ?? null, sunset: set?.toISOString() ?? null,
+    karana, sunrise: rise.toISOString(), sunset: set.toISOString(),
     rahuStart, rahuEnd, illumination, phaseName, moonSign: signOf(moon), angle,
   };
 }
@@ -437,10 +542,14 @@ export function transitPositions(chart: Chart, date: Date) {
 
 export function sadeSati(chart: Chart, date: Date) {
   const sign = signOf(siderealLongitude("Saturn", date));
-  const distance = (sign - chart.moon.sign + 12) % 12;
+  const distance = (sign - chart.moon.sign + 12) % 12; // 0-indexed distance. 0=same sign, 11=12th sign
+  const isSadeSati = [11, 0, 1].includes(distance);
+  const isDhaiya = [3, 7].includes(distance); // 3 = 4th from Moon, 7 = 8th from Moon
   return {
-    active: [11, 0, 1].includes(distance),
-    phase: distance === 11 ? "Rising phase" : distance === 0 ? "Middle phase" : distance === 1 ? "Setting phase" : "Not currently active",
+    active: isSadeSati || isDhaiya,
+    isSadeSati,
+    isDhaiya,
+    phase: distance === 11 ? "Rising phase (Sade Sati)" : distance === 0 ? "Middle phase (Sade Sati)" : distance === 1 ? "Setting phase (Sade Sati)" : distance === 3 ? "Kantaka Shani (4th from Moon)" : distance === 7 ? "Ashtama Shani (8th from Moon)" : "Not currently active",
     sign,
   };
 }

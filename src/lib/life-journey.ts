@@ -12,7 +12,7 @@ import {
 import type { Profile } from "./types";
 import {
   detectYogas, calculateAspects, planetaryStrength, calculateD10,
-  pratyantardashas, analyseHouses, simplifiedAshtakavarga, PLANET_KARAKAS,
+  pratyantardashas, analyseHouses, PLANET_KARAKAS,
   type Yoga, type StrengthScore, type HouseAnalysis
 } from "./chart-analysis";
 import { SIGN_TRAITS } from "./interpretations";
@@ -39,7 +39,6 @@ export type LifeEvent = {
   planetaryBasis: string;
   housesInvolved: number[];
   planetsInvolved: string[];
-  confidence: "strong indication" | "moderate indication" | "weak indication";
   timingNote: string;
 };
 
@@ -119,7 +118,6 @@ export type LifeJourney = {
   planetaryStrengths: StrengthScore[];
   houseAnalysis: HouseAnalysis[];
   d10: ReturnType<typeof calculateD10>;
-  ashtakavarga: Record<number, { score: number; rating: string }>;
   aspects: ReturnType<typeof calculateAspects>;
   past: { phases: LifePhase[]; summary: string };
   present: PresentAnalysis;
@@ -191,28 +189,26 @@ function buildLifePhase(
         planetaryBasis: `${dashaLord} dasha, 5th lord ${fiveH.lord} in house ${fiveH.lordPosition.house}, Mercury house ${merc.house}, Jupiter house ${jup.house}`,
         housesInvolved: [3, 5, 9],
         planetsInvolved: [dashaLord, "Mercury", "Jupiter"],
-        confidence: (fiveH.strengthRating === "Strong" && merc.dignity !== "Debilitated") ? "strong indication" : fiveH.strengthRating === "Afflicted" ? "weak indication" : "moderate indication",
         timingNote: `Most likely school years fall in the ${dateStart}–${dateEnd} window. University-level education is typically signalled by Jupiter dasha or antardasha, or Jupiter transiting the 5th house.`,
       });
     }
   }
 
   // Career / professional events
-  if (ageStart >= 18 && (["Saturn","Sun","Mars","Mercury","Rahu"].includes(dashaLord) || [10,6,2,11].includes(dHouse))) {
-    const tenH = houses[9];
-    const sixH = houses[5];
-    const d10 = calculateD10(chart);
-    events.push({
-      domain: "career",
-      title: `Career development during ${dashaLord} mahadasha`,
-      description: `${dashaLord} governs ${karakas.slice(0,3).join(", ")}. In this chart it occupies house ${dHouse} (${HOUSE_TOPICS[dHouse-1]}) with dignity ${dPlanet?.dignity}. The 10th house (career) is ${tenH.strengthRating}, with ${tenH.lord} as lord in house ${tenH.lordPosition.house}. The 6th house (daily work and service) is ${sixH.strengthRating}. ${dStrength.strong ? `${dashaLord}'s strength (score ${dStrength.score}/10) suggests this period may bring professional advancement or expanded responsibility.` : `${dashaLord}'s moderate/weak strength (score ${dStrength.score}/10) suggests this period may involve effort, adjustment, or redirection rather than automatic rise.`} D10 career chart: ${d10.career.split(".")[0]}.`,
-      planetaryBasis: `${dashaLord} dasha (house ${dHouse}, ${dPlanet?.dignity}), 10th lord ${tenH.lord} in house ${tenH.lordPosition.house}`,
-      housesInvolved: [6, 10, 11],
-      planetsInvolved: [dashaLord, tenH.lord],
-      confidence: dStrength.strong && tenH.strengthRating === "Strong" ? "strong indication" : dStrength.score < 4 ? "weak indication" : "moderate indication",
-      timingNote: `Professional events tend to crystallise when Saturn or the 10th lord transits key natal positions, or during the antardasha of the 10th lord within this mahadasha.`,
-    });
-  }
+    if (ageStart >= 18 && (["Saturn","Sun","Mars","Mercury","Rahu"].includes(dashaLord) || [10,6,2,11].includes(dHouse))) {
+      const tenH = houses[9];
+      const sixH = houses[5];
+      const d10 = calculateD10(chart);
+      events.push({
+        domain: "career",
+        title: `Career development during ${dashaLord} mahadasha`,
+        description: `${dashaLord} governs ${karakas.slice(0,3).join(", ")}. In this chart it occupies house ${dHouse} (${HOUSE_TOPICS[dHouse-1]}) with dignity ${dPlanet?.dignity}. The 10th house (career) is ${tenH.strengthRating}, with ${tenH.lord} as lord in house ${tenH.lordPosition.house}. The 6th house (daily work and service) is ${sixH.strengthRating}. ${dStrength.strong ? `${dashaLord}'s relative strength suggests this period may bring professional advancement or expanded responsibility.` : `${dashaLord}'s relative weakness suggests this period may involve effort, adjustment, or redirection rather than automatic rise.`} D10 career chart: ${d10.career.split(".")[0]}.`,
+        planetaryBasis: `${dashaLord} dasha (house ${dHouse}, ${dPlanet?.dignity}), 10th lord ${tenH.lord} in house ${tenH.lordPosition.house}`,
+        housesInvolved: [6, 10, 11],
+        planetsInvolved: [dashaLord, tenH.lord],
+        timingNote: `Professional events tend to crystallise when Saturn or the 10th lord transits key natal positions, or during the antardasha of the 10th lord within this mahadasha.`,
+      });
+    }
 
   // Relationship events
   if (["Venus","Jupiter","Moon"].includes(dashaLord) || [7,2,5].includes(dHouse) || (ageStart >= 20 && ageEnd <= 45)) {
@@ -223,11 +219,10 @@ function buildLifePhase(
       events.push({
         domain: "relationships",
         title: `Relationships during ${dashaLord} period`,
-        description: `Venus in house ${venus.house} (${venus.dignity}) is the primary significator for partnerships in this chart. Jupiter in house ${jupiter.house} (${jupiter.dignity}) is the karaka for ${chart.moon.sign >= 3 && chart.moon.sign <= 5 ? "the husband" : "children and blessings in marriage"}. The 7th house is ${sevH.strengthRating}, with ${sevH.lord} in house ${sevH.lordPosition.house} (${sevH.lordPosition.dignity}). ${dashaLord === "Venus" ? "Venus mahadasha is classically the primary period for significant partnerships, engagements, and marital life." : dashaLord === "Jupiter" ? "Jupiter mahadasha brings opportunities for committed relationships, family expansion, and deepened bonds." : dashaLord === "Moon" ? "Moon mahadasha sensitises emotional connections; relationships formed during this period have a deeply personal and familial character." : `${dashaLord} mahadasha triggers relationship events through its connection to Venus, the 7th house, or the 5th house.`} ${["Exalted","Own sign"].includes(venus.dignity) ? "Venus's strong dignity supports a harmonious and materially comfortable partnership." : venus.dignity === "Debilitated" ? "Venus's debilitation can indicate either later-than-expected relationships, or partnerships that require significant adjustment." : "Venus's placement gives a nuanced picture dependent on the antardasha and transits."}`,
+        description: `Venus in house ${venus.house} (${venus.dignity}) is the primary significator for partnerships in this chart. Jupiter in house ${jupiter.house} (${jupiter.dignity}) is the natural significator for wisdom, children, and traditionally represents a husband in a female chart. The 7th house is ${sevH.strengthRating}, with ${sevH.lord} in house ${sevH.lordPosition.house} (${sevH.lordPosition.dignity}). ${dashaLord === "Venus" ? "Venus mahadasha is classically the primary period for significant partnerships, engagements, and marital life." : dashaLord === "Jupiter" ? "Jupiter mahadasha brings opportunities for committed relationships, family expansion, and deepened bonds." : dashaLord === "Moon" ? "Moon mahadasha sensitises emotional connections; relationships formed during this period have a deeply personal and familial character." : `${dashaLord} mahadasha triggers relationship events through its connection to Venus, the 7th house, or the 5th house.`} ${["Exalted","Own sign"].includes(venus.dignity) ? "Venus's strong dignity supports a harmonious and materially comfortable partnership." : venus.dignity === "Debilitated" ? "Venus's debilitation can indicate either later-than-expected relationships, or partnerships that require significant adjustment." : "Venus's placement gives a nuanced picture dependent on the antardasha and transits."}`,
         planetaryBasis: `${dashaLord} dasha, Venus house ${venus.house} (${venus.dignity}), 7th lord ${sevH.lord} in house ${sevH.lordPosition.house}`,
         housesInvolved: [2, 5, 7],
         planetsInvolved: [dashaLord, "Venus", "Jupiter"],
-        confidence: (dashaLord === "Venus" || dashaLord === "Jupiter") && sevH.strengthRating !== "Afflicted" ? "strong indication" : sevH.strengthRating === "Afflicted" ? "weak indication" : "moderate indication",
         timingNote: `Marriage and committed relationships typically activate when Venus or the 7th lord runs as antardasha, or when Jupiter transits the 7th house or Venus's natal sign.`,
       });
     }
@@ -246,7 +241,6 @@ function buildLifePhase(
         planetaryBasis: `${dashaLord} dasha, 2nd lord ${twoH.lord} in house ${twoH.lordPosition.house}, 11th lord ${elevH.lord} in house ${elevH.lordPosition.house}, Jupiter house ${jupiter.house}`,
         housesInvolved: [2, 8, 11],
         planetsInvolved: [dashaLord, "Jupiter", twoH.lord],
-        confidence: dStrength.strong && twoH.strengthRating !== "Afflicted" ? "moderate indication" : "weak indication",
         timingNote: `Financial peaks tend to occur during antardasha of Jupiter, Venus, or the 11th lord. Challenges may arise during antardasha of Saturn or Rahu if either afflicts the 2nd or 8th houses.`,
       });
     }
@@ -264,7 +258,6 @@ function buildLifePhase(
       planetaryBasis: `${dashaLord} dasha, 4th lord ${fourH.lord} in house ${fourH.lordPosition.house}, Moon in house ${moon.house}`,
       housesInvolved: [4, 5, 9],
       planetsInvolved: [dashaLord, "Moon", "Jupiter"],
-      confidence: "moderate indication",
       timingNote: `Significant family events (birth of children, parental health events, property changes) tend to coincide with the antardasha of the 4th, 5th, or 9th lord within the running mahadasha.`,
     });
   }
@@ -272,8 +265,8 @@ function buildLifePhase(
   // Determine overall tone
   let tone: LifePhase["overallTone"] = "growth";
   if (ageStart < 12) tone = "formative";
-  else if (dStrength.score >= 7 && events.some(e => e.confidence === "strong indication")) tone = "peak";
-  else if (dStrength.score <= 3) tone = "challenge";
+  else if (dStrength.strong) tone = "peak";
+  else if (!dStrength.strong && dPlanet.dignity === "Debilitated") tone = "challenge";
   else if (["Rahu","Ketu"].includes(dashaLord)) tone = "transition";
   else if (ageStart >= 55) tone = "reflection";
 
@@ -325,7 +318,7 @@ export function buildPastAnalysis(chart: Chart, profile: Profile, now: Date, yog
   const lagnaStrength = strengths.find(s => s.planet === lagnaLord)!;
   const strongYogas = yogas.filter(y => y.present && y.strength !== "weak");
 
-  const summary = `${profile.name}'s life journey began with ${SIGNS[asc]} ascendant, giving a ${SIGN_TRAITS[asc].style} quality to their self-expression. The lagna lord ${lagnaLord} in house ${chart.planets.find(p=>p.name===lagnaLord)?.house} (${chart.planets.find(p=>p.name===lagnaLord)?.dignity}) has a strength score of ${lagnaStrength.score}/10. ${strongYogas.length > 0 ? `Notable yogas active in this chart: ${strongYogas.map(y=>y.name).join(", ")} — each conditioning particular life domains.` : "No dominant single yoga stands out; the chart is read through the interplay of house lords and planetary strengths."} The life has been reconstructed phase by phase below, using calculated mahadasha periods. Each phase carries different planetary emphasis; the events described indicate what was astronomically activated, not what definitely occurred — please cross-reference with your lived experience.`;
+  const summary = `${profile.name}'s life journey began with ${SIGNS[asc]} ascendant, giving a ${SIGN_TRAITS[asc].style} quality to their self-expression. The lagna lord ${lagnaLord} in house ${chart.planets.find(p=>p.name===lagnaLord)?.house} (${chart.planets.find(p=>p.name===lagnaLord)?.dignity}) is ${lagnaStrength.strong?"strong":"moderate to weak"} functionally. ${strongYogas.length > 0 ? `Notable yogas active in this chart: ${strongYogas.map(y=>y.name).join(", ")} — each conditioning particular life domains.` : "No dominant single yoga stands out; the chart is read through the interplay of house lords and planetary strengths."} The life has been reconstructed phase by phase below, using calculated mahadasha periods. Each phase carries different planetary emphasis; the events described indicate what was astronomically activated, not what definitely occurred — please cross-reference with your lived experience.`;
 
   return { phases, summary };
 }
@@ -367,8 +360,8 @@ function assessDomain(
   const mdPlanet = chart.planets.find(p => p.name === mahadasha.lord)!;
   if (domainHouses.includes(mdPlanet.house)) { positive += 1; reasons.push(`Mahadasha lord ${mahadasha.lord} in house ${mdPlanet.house}`); }
   const mdStrength = strengths.find(s => s.planet === mahadasha.lord)!;
-  if (mdStrength.strong) { positive += 1; reasons.push(`Strong mahadasha lord (${mdStrength.score}/10)`); }
-  else if (mdStrength.score <= 3) { negative += 2; reasons.push(`Weak mahadasha lord (${mdStrength.score}/10)`); }
+  if (mdStrength.strong) { positive += 1; reasons.push(`Strong mahadasha lord`); }
+  else if (mdPlanet.dignity === "Debilitated") { negative += 2; reasons.push(`Weak mahadasha lord (debilitated)`); }
 
   // Antardasha lord
   if (karakas.includes(antardasha.lord)) { positive += 1; keyPlanets.push(antardasha.lord); reasons.push(`Antardasha lord ${antardasha.lord} is relevant to ${domain}`); }
@@ -426,7 +419,7 @@ export function buildPresentAnalysis(chart: Chart, profile: Profile, now: Date, 
   const adPlanet = chart.planets.find(p => p.name === antardasha.lord)!;
   const mdStrength = strengths.find(s => s.planet === mahadasha.lord)!;
 
-  const dashaInterpretation = `You are currently running ${mahadasha.lord} mahadasha (${dateLabel(mahadasha.start)} – ${dateLabel(mahadasha.end)}) with ${antardasha.lord} antardasha (${dateLabel(antardasha.start)} – ${dateLabel(antardasha.end)})${pratyantardasha ? `, and ${pratyantardasha.lord} pratyantardasha (until approx. ${dateLabel(pratyantardasha.end)})` : ""}. The mahadasha lord ${mahadasha.lord} occupies house ${mdPlanet.house} (${HOUSE_TOPICS[mdPlanet.house-1]}) in ${SIGNS[mdPlanet.sign]}, with dignity ${mdPlanet.dignity}. Its planetary strength score is ${mdStrength.score}/10 — ${mdStrength.strong ? "relatively strong, capable of delivering meaningful results" : "moderate to weak, suggesting this period may bring more of its challenging karakatwa than its supportive one"}. ${mdPlanet.dignity === "Exalted" ? `An exalted ${mahadasha.lord} in house ${mdPlanet.house} is one of the strongest possible configurations for delivering the planet's karakatwa.` : mdPlanet.dignity === "Debilitated" ? `A debilitated ${mahadasha.lord} creates symbolic tension — this does not mean failure, but results may come through difficulty, delay, or unexpected channels.` : ""} The antardasha lord ${antardasha.lord} in house ${adPlanet.house} (${HOUSE_TOPICS[adPlanet.house-1]}) modifies the mahadasha's expression, linking the period to ${HOUSE_TOPICS[adPlanet.house-1]}. The core life themes activated now are ${PLANET_THEMES[mahadasha.lord]} and ${PLANET_THEMES[antardasha.lord]}.`;
+  const dashaInterpretation = `You are currently running ${mahadasha.lord} mahadasha (${dateLabel(mahadasha.start)} – ${dateLabel(mahadasha.end)}) with ${antardasha.lord} antardasha (${dateLabel(antardasha.start)} – ${dateLabel(antardasha.end)})${pratyantardasha ? `, and ${pratyantardasha.lord} pratyantardasha (until approx. ${dateLabel(pratyantardasha.end)})` : ""}. The mahadasha lord ${mahadasha.lord} occupies house ${mdPlanet.house} (${HOUSE_TOPICS[mdPlanet.house-1]}) in ${SIGNS[mdPlanet.sign]}, with dignity ${mdPlanet.dignity}. From a functional perspective it is ${mdStrength.strong ? "relatively strong, capable of delivering meaningful results" : "moderate to weak, suggesting this period may bring more of its challenging karakatwa than its supportive one"}. ${mdPlanet.dignity === "Exalted" ? `An exalted ${mahadasha.lord} in house ${mdPlanet.house} is one of the strongest possible configurations for delivering the planet's karakatwa.` : mdPlanet.dignity === "Debilitated" ? `A debilitated ${mahadasha.lord} creates symbolic tension — this does not mean failure, but results may come through difficulty, delay, or unexpected channels.` : ""} The antardasha lord ${antardasha.lord} in house ${adPlanet.house} (${HOUSE_TOPICS[adPlanet.house-1]}) modifies the mahadasha's expression, linking the period to ${HOUSE_TOPICS[adPlanet.house-1]}. The core life themes activated now are ${PLANET_THEMES[mahadasha.lord]} and ${PLANET_THEMES[antardasha.lord]}.`;
 
   // Key transits
   const keyTransits: TransitEffect[] = [];
@@ -453,8 +446,8 @@ export function buildPresentAnalysis(chart: Chart, profile: Profile, now: Date, 
 
   const supporting: string[] = [];
   const challenging: string[] = [];
-  if (mdStrength.strong) supporting.push(`${mahadasha.lord} mahadasha lord is strong (${mdStrength.score}/10)`);
-  else challenging.push(`${mahadasha.lord} mahadasha lord is relatively weak (${mdStrength.score}/10)`);
+  if (mdStrength.strong) supporting.push(`${mahadasha.lord} mahadasha lord is strong`);
+  else challenging.push(`${mahadasha.lord} mahadasha lord is relatively weak`);
   if (keyTransits.find(t => t.planet === "Jupiter" && [1,4,5,7,9,10,11].includes(t.natalHouse))) supporting.push(`Jupiter transiting house ${keyTransits.find(t=>t.planet==="Jupiter")?.natalHouse} offers expansion and opportunity`);
   if (keyTransits.find(t => t.planet === "Saturn" && [3,6,8,12].includes(t.moonHouse))) challenging.push(`Saturn in a challenging house from Moon may require extra resilience`);
   if (mdPlanet.dignity === "Exalted" || mdPlanet.dignity === "Own sign") supporting.push(`${mahadasha.lord} in ${mdPlanet.dignity} — above-average delivering capacity`);
@@ -570,7 +563,7 @@ function milestones(chart: Chart, from: Date, to: Date, dashaData: ReturnType<ty
           domain: "Career",
           description: `${major.lord}/${minor.lord} period may activate professional recognition, role change, or expanded responsibility. ${major.lord} in house ${chart.planets.find(p=>p.name===major.lord)?.house} focuses the mahadasha's energy on ${HOUSE_TOPICS[(chart.planets.find(p=>p.name===major.lord)?.house ?? 1)-1]}.`,
           planetaryBasis: `${major.lord} mahadasha (house ${chart.planets.find(p=>p.name===major.lord)?.house}), ${minor.lord} antardasha (house ${chart.planets.find(p=>p.name===minor.lord)?.house})`,
-          confidence: ms.strong ? "strong" : ms.score >= 4 ? "moderate" : "conditional",
+          confidence: ms.strong ? "strong" : "conditional",
         });
       }
 
@@ -646,7 +639,9 @@ export function buildFutureForecasts(chart: Chart, profile: Profile, now: Date, 
     // Warnings
     const warnings: string[] = [];
     const satTrans = transitsAtMid.find(t => t.name === "Saturn")!;
-    if ([4,8,12].includes(satTrans.moonHouse)) warnings.push(`Saturn will transit house ${satTrans.moonHouse} from your natal Moon during this window — traditionally Sade Sati or Kantaka Shani. Exercise extra caution with health, major decisions, and relationships.`);
+    if ([1,2,12].includes(satTrans.moonHouse)) warnings.push(`Saturn will transit house ${satTrans.moonHouse} from your natal Moon during this window — traditionally part of Sade Sati. Exercise extra caution with health, major decisions, and relationships.`);
+    if ([4,8].includes(satTrans.moonHouse)) warnings.push(`Saturn will transit house ${satTrans.moonHouse} from your natal Moon during this window — traditionally Dhaiya or Kantaka Shani. Patience and structured effort are advised.`);
+    if (domainForecasts.health.outlook === "challenging") warnings.push("Health house indicators are mixed. Preventive care and regular check-ups are strongly advised. This is an astrological observation, not a medical diagnosis.");
     if (activeDashas.some(d => d.mahadasha === "Rahu" || d.antardasha === "Rahu")) warnings.push("Rahu period: ambitions may intensify but discriminate carefully between genuine opportunities and illusions. Avoid impulsive financial or relationship decisions.");
     if (domainForecasts.health.outlook === "challenging") warnings.push("Health house indicators are mixed. Preventive care and regular check-ups are strongly advised. This is an astrological observation, not a medical diagnosis.");
 
@@ -683,7 +678,6 @@ export function buildLifeJourney(chart: Chart, profile: Profile, now: Date): Lif
   const strengths = planetaryStrength(chart);
   const houses = analyseHouses(chart);
   const d10 = calculateD10(chart);
-  const ashtakavarga = simplifiedAshtakavarga(chart);
   const aspects = calculateAspects(chart);
   const birth = new Date(chart.utc);
   const age = Math.round(ageAt(birth, now));
@@ -692,5 +686,5 @@ export function buildLifeJourney(chart: Chart, profile: Profile, now: Date): Lif
   const present = buildPresentAnalysis(chart, profile, now, houses, strengths, aspects);
   const future = buildFutureForecasts(chart, profile, now, houses, strengths, aspects);
 
-  return { profile, chart, calculatedAt: now.toISOString(), age, yogas, planetaryStrengths: strengths, houseAnalysis: houses, d10, ashtakavarga, aspects, past, present, future };
+  return { profile, chart, calculatedAt: now.toISOString(), age, yogas, planetaryStrengths: strengths, houseAnalysis: houses, d10, aspects, past, present, future };
 }

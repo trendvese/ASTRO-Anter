@@ -35,7 +35,7 @@ export async function loadWorkspace():Promise<Workspace> {
     db.select().from(savedReports).where(eq(savedReports.workspaceId,id)).orderBy(desc(savedReports.createdAt)),
   ]);
   return {
-    profiles:profiles.map(({id,name,birthDate,birthTime,birthPlace,latitude,longitude,timezone})=>({id,name,birthDate,birthTime,birthPlace,latitude,longitude,timezone})),
+    profiles:profiles.map(({id,name,birthDate,birthTime,birthPlace,latitude,longitude,timezone,timeAccuracy,timeError})=>({id,name,birthDate,birthTime,birthPlace,latitude,longitude,timezone,timeAccuracy:timeAccuracy as "exact"|"approximate"|"unknown",timeError})),
     entries:entries.map(({id,profileId,title,content,mood,createdAt})=>({id,profileId, title,content,mood,createdAt:createdAt.toISOString()})),
     reports:reports.map(({id,profileId,reportKey,title,content,createdAt})=>({id,profileId,reportKey,title,content,createdAt:createdAt.toISOString()})),
   };
@@ -59,7 +59,7 @@ export async function saveProfile(input:ProfileInput): Promise<ActionResult<{wor
     if (birth.getTime()>Date.now()) return { ok:false, error:"The birth date cannot be in the future." };
     await ensureDbSchema();
     const wid=(await workspaceId(true))!;
-    const values={ name,birthPlace,timezone,birthDate:input.birthDate,birthTime:input.birthTime,latitude:input.latitude,longitude:input.longitude };
+    const values={ name,birthPlace,timezone,birthDate:input.birthDate,birthTime:input.birthTime,latitude:input.latitude,longitude:input.longitude,timeAccuracy:input.timeAccuracy||"exact",timeError:input.timeError||0 };
     let profileId:string;
     if (input.id && UUID.test(input.id)) {
       const result=await db.update(birthProfiles).set(values).where(and(eq(birthProfiles.id,input.id),eq(birthProfiles.workspaceId,wid))).returning({id:birthProfiles.id});

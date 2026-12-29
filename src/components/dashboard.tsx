@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LayoutDashboard, Orbit, Sparkles, ChartNoAxesCombined, HeartHandshake, CalendarDays, Leaf, BookOpenText, Shapes, Bookmark, Search, ChevronDown, ChevronRight, ArrowUpRight, ArrowRight, Plus, Menu, X, CircleHelp, ShieldCheck, Check, Sun, Sunrise, Sunset, Moon, Star, MapPin, SlidersHorizontal, Command, Route, type LucideIcon } from "lucide-react";
 import { type Profile, type View, type Workspace, DEMO_PROFILE } from "@/lib/types";
-import { calculateChart, panchang, vimshottari, SIGNS, SIGN_SANSKRIT, GLYPHS, NAKSHATRAS, localDate, birthToUTC, dateLabel, timeLabel, PLANET_THEMES } from "@/lib/astrology";
+import { calculateChartWithUncertainty, panchang, vimshottari, SIGNS, SIGN_SANSKRIT, GLYPHS, NAKSHATRAS, localDate, birthToUTC, dateLabel, timeLabel, PLANET_THEMES } from "@/lib/astrology";
 import { dailyInsight, REPORT_CATEGORIES, type ReportKey } from "@/lib/interpretations";
 import { bookmarkReport } from "@/app/actions";
 import { BrandMark, BirthChart, CelestialArt, MoonPhase } from "./charts";
@@ -43,7 +43,7 @@ export function Dashboard({initialWorkspace,initialNow}:{initialWorkspace:Worksp
   const [profileMenu,setProfileMenu]=useState(false);
   const [journalDraft,setJournalDraft]=useState("");
   const [toast,setToast]=useState("");
-  const chart=useMemo(()=>calculateChart(profile),[profile]);
+  const chart=useMemo(()=>calculateChartWithUncertainty(profile),[profile]);
   const now=useMemo(()=>birthToUTC(asOf,"12:00",profile.timezone),[asOf,profile.timezone]);
   const day=useMemo(()=>panchang(profile,asOf),[profile,asOf]);
   const dasha=useMemo(()=>vimshottari(chart,now),[chart,now]);
