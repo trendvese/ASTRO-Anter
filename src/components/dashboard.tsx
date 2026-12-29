@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LayoutDashboard, Orbit, Sparkles, ChartNoAxesCombined, HeartHandshake, CalendarDays, Leaf, BookOpenText, Shapes, Bookmark, Search, ChevronDown, ChevronRight, ArrowUpRight, ArrowRight, Plus, Menu, X, CircleHelp, ShieldCheck, Check, Sun, Sunrise, Sunset, Moon, Star, MapPin, SlidersHorizontal, Command, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Orbit, Sparkles, ChartNoAxesCombined, HeartHandshake, CalendarDays, Leaf, BookOpenText, Shapes, Bookmark, Search, ChevronDown, ChevronRight, ArrowUpRight, ArrowRight, Plus, Menu, X, CircleHelp, ShieldCheck, Check, Sun, Sunrise, Sunset, Moon, Star, MapPin, SlidersHorizontal, Command, Route, type LucideIcon } from "lucide-react";
 import { type Profile, type View, type Workspace, DEMO_PROFILE } from "@/lib/types";
 import { calculateChart, panchang, vimshottari, SIGNS, SIGN_SANSKRIT, GLYPHS, NAKSHATRAS, localDate, birthToUTC, dateLabel, timeLabel, PLANET_THEMES } from "@/lib/astrology";
 import { dailyInsight, REPORT_CATEGORIES, type ReportKey } from "@/lib/interpretations";
@@ -10,6 +10,7 @@ import { BrandMark, BirthChart, CelestialArt, MoonPhase } from "./charts";
 import { Modal, TextLink, PageHeading } from "./ui";
 import { ProfileModal } from "./profile-modal";
 import { ChartView, PredictionsView, DashasView } from "./chart-views";
+import { LifeJourneyView } from "./life-journey-view";
 import { CompatibilityView, PanchangView, RemediesView, ToolsView } from "./explore-views";
 import { JournalView, SavedView } from "./journal";
 
@@ -18,6 +19,7 @@ const NAV:{id:View;label:string;icon:LucideIcon;group:string}[]=[
   {id:"chart",label:"My birth chart",icon:Orbit,group:"YOUR WORKSPACE"},
   {id:"predictions",label:"Predictions",icon:Sparkles,group:"YOUR WORKSPACE"},
   {id:"dashas",label:"Dasha & transits",icon:ChartNoAxesCombined,group:"YOUR WORKSPACE"},
+  {id:"life-journey",label:"Life journey",icon:Route,group:"YOUR WORKSPACE"},
   {id:"compatibility",label:"Compatibility",icon:HeartHandshake,group:"EXPLORE & DISCOVER"},
   {id:"panchang",label:"Daily panchang",icon:CalendarDays,group:"EXPLORE & DISCOVER"},
   {id:"remedies",label:"Remedies & rituals",icon:Leaf,group:"EXPLORE & DISCOVER"},
@@ -100,6 +102,7 @@ export function Dashboard({initialWorkspace,initialNow}:{initialWorkspace:Worksp
         {view==="chart"&&<ChartView {...shared} onEditProfile={()=>setProfileModal("edit")}/>}
         {view==="predictions"&&<PredictionsView {...shared} selectedKey={reportKey} onSelectKey={setReportKey} workspace={workspace} onWorkspace={setWorkspace}/>}
         {view==="dashas"&&<DashasView {...shared}/>}
+        {view==="life-journey"&&<LifeJourneyView {...shared}/>}
         {view==="compatibility"&&<CompatibilityView {...shared} profiles={workspace.profiles}/>}
         {view==="panchang"&&<PanchangView {...shared} selectedDate={asOf} onDateChange={setAsOf}/>}
         {view==="remedies"&&<RemediesView {...shared}/>}

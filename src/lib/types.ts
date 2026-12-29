@@ -26,7 +26,7 @@ export type SavedReport = {
   createdAt: string;
 };
 export type Workspace = { profiles: Profile[]; entries: JournalEntry[]; reports: SavedReport[] };
-export type View = "overview" | "chart" | "predictions" | "dashas" | "compatibility" | "panchang" | "remedies" | "journal" | "tools" | "saved";
+export type View = "overview" | "chart" | "predictions" | "dashas" | "life-journey" | "compatibility" | "panchang" | "remedies" | "journal" | "tools" | "saved";
 export const DEMO_PROFILE: Profile = {
   id: "demo", name: "Aarav Sharma", birthDate: "1995-09-18", birthTime: "08:35",
   birthPlace: "New Delhi, India", latitude: 28.6139, longitude: 77.209,
