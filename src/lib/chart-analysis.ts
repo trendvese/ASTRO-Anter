@@ -108,6 +108,7 @@ export function detectYogas(chart: Chart): Yoga[] {
   const p = (name: string) => planets.find(pl => pl.name === name)!;
 
   const yogas: Yoga[] = [];
+  const aspects = calculateAspects(chart);
 
   // Gajakesari Yoga: Jupiter in kendra from Moon
   const jupHouseFromMoon = houseFrom(p("Jupiter").sign, p("Moon").sign);
@@ -151,7 +152,7 @@ export function detectYogas(chart: Chart): Yoga[] {
 
   // Hamsa Yoga (Pancha Mahapurusha): Jupiter in kendra in own sign or exaltation
   const jupInKendra = [1,4,7,10].includes(p("Jupiter").house);
-  const jupPowerful = ["Own sign","Exalted"].includes(p("Jupiter").dignity);
+  const jupPowerful = ["Own sign","Exalted","Moolatrikona"].includes(p("Jupiter").dignity);
   const hamsa = jupInKendra && jupPowerful;
   yogas.push({
     name: "Hamsa Yoga (Pancha Mahapurusha)",
@@ -160,13 +161,13 @@ export function detectYogas(chart: Chart): Yoga[] {
     planets: ["Jupiter"],
     houses: [p("Jupiter").house],
     description: `Jupiter is in house ${p("Jupiter").house} (${[1,4,7,10].includes(p("Jupiter").house) ? "a kendra" : "not a kendra"}) and is ${p("Jupiter").dignity}.`,
-    effect: hamsa ? "One of the five Pancha Mahapurusha yogas. Associated with wisdom, benevolence, and distinction in teaching, law, or spiritual leadership." : "Hamsa yoga requires Jupiter in a kendra in own sign (Cancer, Sagittarius, Pisces) or exaltation (Cancer). Not fully formed here.",
+    effect: hamsa ? "One of the five Pancha Mahapurusha yogas. Associated with wisdom, benevolence, and distinction in teaching, law, or spiritual leadership." : "Hamsa yoga requires Jupiter in a kendra (1, 4, 7, 10) in own sign (Sagittarius or Pisces) or exaltation (Cancer). Not fully formed here.",
     caveats: "Results are conditioned by aspects, dasha, and the chart as a whole. A single powerful yoga does not override an overall weak chart.",
   });
 
   // Malavya Yoga (Pancha Mahapurusha): Venus in kendra in own sign or exaltation
   const venInKendra = [1,4,7,10].includes(p("Venus").house);
-  const venPowerful = ["Own sign","Exalted"].includes(p("Venus").dignity);
+  const venPowerful = ["Own sign","Exalted","Moolatrikona"].includes(p("Venus").dignity);
   const malavya = venInKendra && venPowerful;
   yogas.push({
     name: "Malavya Yoga (Pancha Mahapurusha)",
@@ -181,7 +182,7 @@ export function detectYogas(chart: Chart): Yoga[] {
 
   // Ruchaka Yoga (Pancha Mahapurusha): Mars in kendra in own sign or exaltation
   const marInKendra = [1,4,7,10].includes(p("Mars").house);
-  const marPowerful = ["Own sign","Exalted"].includes(p("Mars").dignity);
+  const marPowerful = ["Own sign","Exalted","Moolatrikona"].includes(p("Mars").dignity);
   const ruchaka = marInKendra && marPowerful;
   yogas.push({
     name: "Ruchaka Yoga (Pancha Mahapurusha)",
@@ -196,7 +197,7 @@ export function detectYogas(chart: Chart): Yoga[] {
 
   // Shasha Yoga (Pancha Mahapurusha): Saturn in kendra in own sign or exaltation
   const satInKendra = [1,4,7,10].includes(p("Saturn").house);
-  const satPowerful = ["Own sign","Exalted"].includes(p("Saturn").dignity);
+  const satPowerful = ["Own sign","Exalted","Moolatrikona"].includes(p("Saturn").dignity);
   const shasha = satInKendra && satPowerful;
   yogas.push({
     name: "Shasha Yoga (Pancha Mahapurusha)",
@@ -209,21 +210,27 @@ export function detectYogas(chart: Chart): Yoga[] {
     caveats: "Shasha yoga sometimes correlates with early life restrictions followed by gradual authority. The life arc is typically slow-building.",
   });
 
-  // Dhana Yoga: 2nd and 11th lords related
+  // Dhana Yoga: 2nd and 11th lords MUST be connected (conjunction, mutual aspect, or exchange)
   const secondLord = SIGN_LORDS[(asc + 1) % 12];
   const eleventhLord = SIGN_LORDS[(asc + 10) % 12];
   const secondP = planets.find(pl => pl.name === secondLord)!;
   const eleventhP = planets.find(pl => pl.name === eleventhLord)!;
-  const dhana = secondP.sign === eleventhP.sign || [1,4,7,10,5,9].includes(secondP.house);
+  const dhanaSameSign = secondP.sign === eleventhP.sign && secondLord !== eleventhLord;
+  const dhanaExchange = secondP.house === 11 && eleventhP.house === 2;
+  const dhanaMutualAspect = aspects.some(a =>
+    (a.from === secondLord && a.to === eleventhLord) || (a.from === eleventhLord && a.to === secondLord)
+  );
+  const dhanaSameLord = secondLord === eleventhLord; // e.g., Gemini asc: Mercury rules both 1(counted as 2nd from lagna? no — but Mercury rules 2nd Taurus? No.) Actually if same planet rules both houses, that itself is a Dhana connection.
+  const dhana = dhanaSameSign || dhanaExchange || dhanaMutualAspect || dhanaSameLord;
   yogas.push({
     name: "Dhana Yoga (Wealth combination)",
     present: dhana,
-    strength: dhana && (["Exalted","Own sign"].includes(secondP.dignity) || ["Exalted","Own sign"].includes(eleventhP.dignity)) ? "strong" : dhana ? "moderate" : "weak",
+    strength: dhana && (["Exalted","Own sign","Moolatrikona"].includes(secondP.dignity) || ["Exalted","Own sign","Moolatrikona"].includes(eleventhP.dignity)) ? "strong" : dhana ? "moderate" : "weak",
     planets: [secondLord, eleventhLord],
     houses: [secondP.house, eleventhP.house],
-    description: `2nd lord ${secondLord} is in house ${secondP.house} (${secondP.dignity}). 11th lord ${eleventhLord} is in house ${eleventhP.house} (${eleventhP.dignity}).`,
-    effect: dhana ? `${secondLord} and ${eleventhLord} form a connection linking income and accumulated wealth. Periods of financial growth are most likely during their dashas.` : "The 2nd and 11th lords do not currently form a classical Dhana combination.",
-    caveats: "Dhana yogas deliver their results primarily during the mahadasha or antardasha of the participating planets. The strength of both planets must be assessed.",
+    description: `2nd lord ${secondLord} in house ${secondP.house} (${secondP.dignity}). 11th lord ${eleventhLord} in house ${eleventhP.house} (${eleventhP.dignity}). ${dhanaSameSign ? "Conjunction in same sign." : dhanaExchange ? "Exchange between houses 2 and 11." : dhanaMutualAspect ? "Connected by aspect." : dhanaSameLord ? "Same planet rules both wealth houses." : "No direct connection found."}`,
+    effect: dhana ? `${secondLord} and ${eleventhLord} form a connection linking income (11th) and accumulated wealth (2nd). Financial growth periods are most likely during their dashas.` : "The 2nd and 11th lords do not form a conjunction, exchange, or mutual aspect — the classical Dhana yoga is not formed.",
+    caveats: "Dhana yogas deliver results primarily during the mahadasha or antardasha of the participating planets. Both planets must be reasonably strong. This check examines only 2nd–11th lord connection; other wealth combinations (5th–9th, lagna lord with 2nd/11th) exist but are not tested here.",
   });
 
   // Viparita Raja Yoga: lords of 6, 8, 12 in those same houses
@@ -246,7 +253,6 @@ export function detectYogas(chart: Chart): Yoga[] {
   });
 
   // Kendra-Trikona Raja Yoga (generic check)
-  const aspects = calculateAspects(chart);
   const kendraLords = [1,4,7,10].map(h => SIGN_LORDS[(asc + h - 1) % 12]);
   const trikonaLords = [1,5,9].map(h => SIGN_LORDS[(asc + h - 1) % 12]);
   const rajaYogaPairs: string[] = [];
@@ -275,10 +281,13 @@ export function detectYogas(chart: Chart): Yoga[] {
 // ─── SIMPLIFIED ASHTAKAVARGA ────────────────────────────────────────────────
 
 /**
- * Simplified Sarvashtakavarga: counts how many of the 8 reference points
- * (Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn, Lagna) contribute a
- * benefic point to each house. This is a traditional approximation.
- * Full Ashtakavarga requires sign-by-sign tables — this gives a house total.
+ * SIMPLIFIED house-strength heuristic (NOT classical Ashtakavarga).
+ *
+ * Classical Sarvashtakavarga uses separate benefic-point tables for each of 7 planets
+ * (49 different position-dependent rules per planet). That requires ~343 lookup entries.
+ * This function uses a uniform trikona+upachaya approximation from 8 reference points.
+ * It correlates with Ashtakavarga direction but should NOT be presented as a standard
+ * Ashtakavarga score. The scores are labelled "house strength heuristic" in the UI.
  */
 export function simplifiedAshtakavarga(chart: Chart): Record<number, { score: number; rating: string }> {
   const result: Record<number, { score: number; rating: string }> = {};
@@ -320,8 +329,11 @@ export function planetaryStrength(chart: Chart): StrengthScore[] {
 
     // Dignity
     if (p.dignity === "Exalted") { score += 3; factors.push("Exalted (+3)"); }
+    else if (p.dignity === "Moolatrikona") { score += 2.5; factors.push("Moolatrikona (+2.5)"); }
     else if (p.dignity === "Own sign") { score += 2; factors.push("Own sign (+2)"); }
     else if (p.dignity === "Debilitated") { score -= 3; factors.push("Debilitated (−3)"); }
+    else if (p.dignity === "Lunar node") { factors.push("Lunar node (shadow planet — no sign-based dignity)"); }
+    else { factors.push("Neutral dignity (±0)"); }
 
     // Retrograde (strengthens in Parashari)
     if (p.retrograde && !["Rahu","Ketu"].includes(p.name)) { score += 1; factors.push("Retrograde (+1 — internalized strength)"); }
@@ -334,12 +346,15 @@ export function planetaryStrength(chart: Chart): StrengthScore[] {
     else if ([5,9].includes(p.house)) { score += 1; factors.push(`Trikona (house ${p.house}) (+1)`); }
     else if ([6,8,12].includes(p.house)) { score -= 1; factors.push(`Dusthana (house ${p.house}) (−1)`); }
 
-    // Benefic aspects
-    const beneficAspecting = aspects.filter(a => a.to === p.name && ["Jupiter","Venus","Moon"].includes(a.from));
+    // Benefic aspects — Moon is natural benefic only when waxing
+    const moonIsBenefic = chart.moonPhase === "waxing";
+    const naturalBenefics = moonIsBenefic ? ["Jupiter","Venus","Moon","Mercury"] : ["Jupiter","Venus","Mercury"];
+    const beneficAspecting = aspects.filter(a => a.to === p.name && naturalBenefics.includes(a.from));
     if (beneficAspecting.length) { score += 1; factors.push(`Benefic aspect from ${beneficAspecting.map(a=>a.from).join(", ")} (+1)`); }
 
-    // Malefic conjunctions
-    const maleficConj = aspects.filter(a => a.to === p.name && a.type === "conjunction" && ["Saturn","Mars","Rahu"].includes(a.from));
+    // Malefic conjunctions — waning Moon included as mild malefic
+    const naturalMalefics = moonIsBenefic ? ["Saturn","Mars","Rahu"] : ["Saturn","Mars","Rahu","Moon"];
+    const maleficConj = aspects.filter(a => a.to === p.name && a.type === "conjunction" && naturalMalefics.includes(a.from));
     if (maleficConj.length) { score -= 1; factors.push(`Malefic conjunction with ${maleficConj.map(a=>a.from).join(", ")} (−1)`); }
 
     score = Math.max(0, Math.min(10, score));
