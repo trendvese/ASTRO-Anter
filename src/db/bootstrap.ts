@@ -22,6 +22,8 @@ async function bootstrapSchema() {
     )
   `);
   await pool.query(`create index if not exists profiles_workspace_idx on birth_profiles (workspace_id)`);
+  await pool.query(`alter table birth_profiles add column if not exists time_accuracy text not null default 'exact'`);
+  await pool.query(`alter table birth_profiles add column if not exists time_error double precision not null default 0`);
 
   await pool.query(`
     create table if not exists journal_entries (
